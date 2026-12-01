@@ -647,3 +647,140 @@ it('loads drawings for a historical chat and opens that chat rather than the act
     }),
   );
 });
+
+it('previews a live selection, sends it once, and supports removal', async () => {
+  const { state, messages } = await setup({
+    mode: 'chat',
+    pageSelection: {
+      text: '<script>quoted passage</script>',
+      revision: 1,
+      url: 'https://example.org',
+      documentId: 'original',
+    },
+  });
+  expect(document.getElementById('selection-attachment')!.hidden).toBe(false);
+  expect(document.getElementById('selection-preview')!.textContent).toBe(
+    '<script>quoted passage</script>',
+  );
+  expect(document.querySelector('#selection-preview script')).toBeNull();
+  const request = document.getElementById('request') as HTMLTextAreaElement;
+  request.value = 'Explain this';
+  request.dispatchEvent(new Event('input'));
+  document.getElementById('chat-form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+  await vi.advanceTimersByTimeAsync(1);
+  expect(
+    messages.find((m) => m.type === 'panel:command' && m.command.action === 'refine').command
+      .selection,
+  ).toBe(state.pageSelection!.text);
+  expect(document.getElementById('selection-attachment')!.hidden).toBe(true);
+  state.pageSelection = { ...state.pageSelection!, revision: 2 };
+  await vi.advanceTimersByTimeAsync(600);
+  expect(document.getElementById('selection-attachment')!.hidden).toBe(false);
+  document.getElementById('remove-selection')!.click();
+  expect(document.getElementById('selection-attachment')!.hidden).toBe(true);
+  state.pageSelection = {
+    ...state.pageSelection!,
+    documentId: 'reload',
+    text: 'New document selection',
+  };
+  await vi.advanceTimersByTimeAsync(600);
+  expect(document.getElementById('selection-attachment')!.hidden).toBe(false);
+  expect(document.getElementById('selection-preview')!.textContent).toBe('New document selection');
+});
+
+it('collapses sent selections behind an accessible disclosure', async () => {
+  await setup({
+    mode: 'chat',
+    turns: [
+      {
+        id: 'u',
+        role: 'user',
+        text: 'How many solutions?',
+        context: {
+          id: 'p',
+          tabId: 7,
+          capturedAt: 1,
+          title: 'Problem',
+          url: 'https://example.org',
+          text: '',
+          truncated: false,
+          limitations: [],
+          selection: 'Text selected when the page snapshot was captured',
+          messageSelection: 'Solution 2\nSolution 3',
+        },
+      },
+      {
+        id: 'legacy',
+        role: 'user',
+        text: 'An earlier message',
+        context: {
+          id: 'p',
+          tabId: 7,
+          capturedAt: 1,
+          title: 'Problem',
+          url: 'https://example.org',
+          text: '',
+          truncated: false,
+          limitations: [],
+          selection: 'Text selected when the page snapshot was captured',
+        },
+      },
+    ],
+  });
+  const disclosure = document.querySelector<HTMLDetailsElement>(
+    '.turn.user details.message-selection',
+  )!;
+  expect(disclosure).not.toBeNull();
+  expect(document.querySelectorAll('.turn.user details.message-selection')).toHaveLength(1);
+  expect(disclosure.open).toBe(false);
+  expect(disclosure.querySelector('summary')!.textContent).toBe('1 selection');
+  expect(disclosure.querySelector('.selection-content')!.textContent).toBe(
+    'Solution 2\nSolution 3',
+  );
+  disclosure.dispatchEvent(new MouseEvent('mouseenter'));
+  expect(disclosure.open).toBe(true);
+  disclosure.dispatchEvent(new MouseEvent('mouseleave'));
+  expect(disclosure.open).toBe(false);
+  const summary = disclosure.querySelector('summary')!;
+  summary.focus();
+  expect(disclosure.open).toBe(true);
+  summary.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  expect(disclosure.open).toBe(false);
+});
+
+it('renders inline and display math in pending and sent selections', async () => {
+  const selection =
+    String.raw`Let \(a\) and \(b\) satisfy \(a \equiv b \pmod p\). <script>*literal*</script>` +
+    '\n' +
+    String.raw`\[\frac{a}{p}\]`;
+  await setup({
+    mode: 'chat',
+    pageSelection: { text: selection, revision: 1, url: 'https://example.org', documentId: 'math' },
+    turns: [
+      {
+        id: 'u',
+        role: 'user',
+        text: 'Explain this',
+        context: {
+          id: 'p',
+          tabId: 7,
+          capturedAt: 1,
+          title: 'Problem',
+          url: 'https://example.org',
+          text: '',
+          truncated: false,
+          limitations: [],
+          messageSelection: selection,
+        },
+      },
+    ],
+  });
+  for (const selector of ['#selection-preview', '.message-selection .selection-content']) {
+    const preview = document.querySelector(selector)!;
+    expect(preview.querySelectorAll('math')).toHaveLength(4);
+    expect(preview.querySelector('math[display="block"] mfrac')).not.toBeNull();
+    expect(preview.querySelector('.math-inline')!.previousSibling!.textContent).toBe('Let ');
+    expect(preview.textContent).toContain('. <script>*literal*</script>');
+    expect(preview.querySelector('script, em')).toBeNull();
+  }
+});

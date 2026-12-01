@@ -87,6 +87,7 @@ export interface PageContext {
   updatedAt?: string;
   language?: string;
   selection?: string;
+  messageSelection?: string;
 }
 export interface PageChat {
   id: string;

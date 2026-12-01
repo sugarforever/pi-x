@@ -19,6 +19,7 @@ export interface PanelState {
   composerId: string;
   mode?: 'quote' | 'compose' | 'reply' | 'chat';
   pageContext?: PageContext;
+  pageSelection?: { text: string; revision: number; url: string; documentId: string };
   pageChanged?: boolean;
   activePageTitle?: string;
   modelId?: string;
@@ -49,7 +50,13 @@ export type PanelCommand =
       offset?: number[];
     }
   | { action: 'model'; modelId: string }
-  | { action: 'refine'; instruction: string; promptId?: string; allowScreenshot?: boolean }
+  | {
+      action: 'refine';
+      instruction: string;
+      promptId?: string;
+      allowScreenshot?: boolean;
+      selection?: string;
+    }
   | { action: 'regenerate'; promptId: string }
   | { action: 'cancel' }
   | { action: 'apply'; turnId: string; expectedCurrent?: string }

@@ -1,4 +1,4 @@
-import { renderMarkdown } from './markdown';
+import { renderMarkdown, renderSelection } from './markdown';
 import { inlineDrawing } from './inline-drawing';
 import { PinnedArtifactPreview } from './pinned-artifact';
 import { ArtifactWorkspace } from './artifact-workspace';
@@ -15,6 +15,7 @@ const request = el<HTMLTextAreaElement>('request'),
   send = el<HTMLButtonElement>('send'),
   prompt = el<HTMLSelectElement>('prompt');
 let target: { tabId: number; state: PanelState } | null = null;
+let renderedSelection = '';
 const previewFragment = new URLSearchParams(location.hash.slice(1));
 const detachedPreview = ['tab', 'window'].includes(previewFragment.get('preview') || '');
 const dockedChats = new Set<string>();
@@ -227,6 +228,40 @@ function renderTurn(turn: PanelTurn, state: PanelState, historical = false) {
   text.className = 'turn-text';
   if (turn.role === 'agent') renderMarkdown(text, turn.text);
   else text.textContent = turn.text;
+  if (turn.role === 'user' && turn.context?.messageSelection) {
+    const disclosure = document.createElement('details');
+    disclosure.className = 'message-selection';
+    const chip = document.createElement('summary');
+    chip.textContent = '1 selection';
+    chip.setAttribute('aria-label', 'View selected passage');
+    const quote = document.createElement('div');
+    quote.className = 'selection-content';
+    renderSelection(quote, turn.context.messageSelection);
+    disclosure.onmouseenter = () => {
+      disclosure.open = true;
+    };
+    disclosure.onmouseleave = () => {
+      if (!disclosure.contains(document.activeElement)) disclosure.open = false;
+    };
+    disclosure.addEventListener('focusin', () => {
+      disclosure.open = true;
+    });
+    disclosure.addEventListener('focusout', (event) => {
+      if (!disclosure.contains(event.relatedTarget as Node | null)) disclosure.open = false;
+    });
+    chip.onclick = (event) => {
+      event.preventDefault();
+      disclosure.open = true;
+    };
+    chip.onkeydown = (event) => {
+      if (event.key === 'Escape') {
+        disclosure.open = false;
+        chip.blur();
+      }
+    };
+    disclosure.append(chip, quote);
+    article.append(disclosure);
+  }
   article.append(text);
   if (state.mode === 'chat') {
     const artifacts = state.artifacts ?? fromDiagram(state.diagram);
@@ -496,6 +531,12 @@ function render() {
   const composing = state.mode === 'compose';
   const chatting = state.mode === 'chat';
   el('chat-mode').classList.toggle('active', chatting);
+  const selection = pendingSelection(state);
+  el('selection-attachment').hidden = !selection;
+  if (renderedSelection !== selection) {
+    renderSelection(el('selection-preview'), selection);
+    renderedSelection = selection;
+  }
   if (chatting) renderPageContext(state);
   el('mode-label').textContent = chatting
     ? 'Page chat'
@@ -566,6 +607,23 @@ function render() {
   updateSend();
   if (followBottom) logBeforeLayout.scrollTop = logBeforeLayout.scrollHeight;
 }
+const dismissedSelections = new Map<string, string>();
+function selectionKey(state: PanelState) {
+  const selection = state.pageSelection;
+  return JSON.stringify([selection?.documentId, selection?.url, selection?.revision]);
+}
+function pendingSelection(state: PanelState) {
+  return state.mode === 'chat' &&
+    !state.pageChanged &&
+    dismissedSelections.get(state.composerId) !== selectionKey(state)
+    ? state.pageSelection?.text || ''
+    : '';
+}
+el('remove-selection').onclick = () => {
+  if (!target) return;
+  dismissedSelections.set(target.state.composerId, selectionKey(target.state));
+  render();
+};
 function renderPageContext(state: PanelState) {
   const page = state.pageContext;
   el('page-title').textContent = page?.title || 'No page attached';
@@ -880,11 +938,16 @@ el<HTMLFormElement>('chat-form').onsubmit = (e) => {
       ? {
           action: 'refine',
           instruction,
+          ...(pendingSelection(target.state) ? { selection: pendingSelection(target.state) } : {}),
           ...(el<HTMLInputElement>('allow-screenshot').checked ? { allowScreenshot: true } : {}),
         }
       : { action: 'refine', instruction, promptId: prompt.value },
     captured,
   ).then((ok) => {
+    if (ok && captured?.state.mode === 'chat') {
+      dismissedSelections.set(captured.state.composerId, selectionKey(captured.state));
+      render();
+    }
     if (!ok && target?.state.composerId === captured?.state.composerId && !request.value) {
       request.value = instruction;
       unsent.set(identity, instruction);

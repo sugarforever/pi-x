@@ -128,6 +128,13 @@
             <p id="source-text"></p>
           </details>
           <p id="intent-status" role="status" aria-live="polite" hidden></p>
+          <div id="selection-attachment" hidden>
+            <span>1 selection</span>
+            <button id="remove-selection" class="quiet" type="button" aria-label="Remove selection">
+              ×
+            </button>
+            <blockquote id="selection-preview"></blockquote>
+          </div>
           <div class="message-row">
             <label class="sr-only" for="request">Message the agent</label>
             <textarea

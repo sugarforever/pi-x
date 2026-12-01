@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { unzipSync } from 'fflate';
+import katex from 'katex';
 
 const executablePath = process.env.CHROMIUM_PATH;
 const root = await mkdtemp(join(tmpdir(), 'pi-x-browser-'));
@@ -1010,12 +1011,13 @@ try {
   await replyPanel.close();
   console.log('Reply, multiple models, language and context preferences verified');
   // Page chat works without an X content script or composer.
+  const selectedEquation = String.raw`a \equiv b \pmod p`;
   await context.route('https://math.example.org/**', (route) =>
     route.fulfill({
       contentType: 'text/html',
       body: route.request().url().includes('/other')
         ? '<html><head><title>Other article</title></head><body><main>A different page.</main></body></html>'
-        : '<html lang="en"><head><title>AMC practice problem</title><meta name="author" content="Math Circle"><meta property="og:site_name" content="AMC Practice"></head><body><nav>Menu</nav><main><h1>AMC Question</h1><p>Triangle ABC is right-angled at A, with AB = 6 and AC = 8. Find BC.</p><h2>Published solution</h2><p>BC = 10 by the Pythagorean theorem.</p></main></body></html>',
+        : `<html lang="en"><head><title>AMC practice problem</title><meta name="author" content="Math Circle"><meta property="og:site_name" content="AMC Practice"></head><body><nav>Menu</nav><main><h1>AMC Question</h1><p>Triangle ABC is right-angled at A, with AB = 6 and AC = 8. Find BC.</p><p id="math-selection">Let ${katex.renderToString(selectedEquation)}. Then continue.</p><h2>Published solution</h2><p>BC = 10 by the Pythagorean theorem.</p></main></body></html>`,
     }),
   );
   const mathPage = await context.newPage();
@@ -1035,12 +1037,45 @@ try {
   assert((await pagePanel.locator('#page-text').textContent()).includes('Published solution'));
   assert((await pagePanel.locator('#page-metadata').textContent()).includes('Math Circle'));
   await pagePanel.locator('#page-details summary').click();
-  await pagePanel.getByRole('textbox', { name: 'Message the agent' }).fill('Give me only a hint');
+  await mathPage.evaluate(() => {
+    const range = document.createRange();
+    range.selectNodeContents(document.querySelector('#math-selection'));
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+  });
+  await pagePanel.locator('#selection-attachment').waitFor({ state: 'visible' });
+  const preview = pagePanel.locator('#selection-preview');
+  await preview.locator('math').waitFor();
+  assert.equal(await preview.locator('math annotation').textContent(), selectedEquation);
+  assert.equal(await preview.evaluate((node) => node.firstChild.textContent), 'Let ');
+  assert.equal(await preview.evaluate((node) => node.lastChild.textContent), '. Then continue.');
+  await pagePanel
+    .getByRole('textbox', { name: 'Message the agent' })
+    .fill('Give me only a hint about the equation in the selected passage');
   await pagePanel.locator('#send').click();
   await pagePanel
     .getByText('Hint: look for symmetry before calculating.', { exact: true })
     .waitFor();
+  await pagePanel.locator('#selection-attachment').waitFor({ state: 'hidden' });
+  assert.equal(
+    await pagePanel.locator('.turn.user .message-selection math annotation').textContent(),
+    selectedEquation,
+  );
+  await pagePanel.setViewportSize({ width: 320, height: 900 });
+  const sentSelection = pagePanel.locator('.turn.user .message-selection');
+  await sentSelection.locator('summary').click();
+  const sentPreview = await sentSelection.locator('.selection-content').boundingBox();
+  assert(sentPreview && sentPreview.x >= 0 && sentPreview.x + sentPreview.width <= 320);
+  await pagePanel.setViewportSize({ width: 400, height: 900 });
   const firstChatRequest = requests.at(-1);
+  const expectedSelection = String.raw`Let \(${selectedEquation}\). Then continue.`;
+  assert(
+    firstChatRequest.messages.some(
+      (message) =>
+        typeof message.content === 'string' &&
+        message.content.includes(JSON.stringify(expectedSelection)),
+    ),
+  );
   assert(JSON.stringify(firstChatRequest.messages).includes('BC = 10 by the Pythagorean theorem.'));
   assert(!JSON.stringify(firstChatRequest.messages).includes('Draft language default'));
   await pagePanel.getByRole('textbox', { name: 'Message the agent' }).fill('Explain the hint');

@@ -1606,3 +1606,61 @@ select.model-chip {
 .inline-drawing > p:empty {
   display: none;
 }
+
+#selection-attachment {
+  padding: 8px 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--border, #ddd);
+  border-radius: 12px;
+  font-size: 12px;
+}
+#remove-selection {
+  float: right;
+}
+#selection-preview {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 96px;
+  overflow-wrap: anywhere;
+}
+
+.message-selection {
+  position: relative;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+.message-selection summary {
+  width: fit-content;
+  cursor: pointer;
+  padding: 4px 10px;
+  border: 1px solid var(--border, #ddd);
+  border-radius: 16px;
+  list-style: none;
+}
+.message-selection summary::-webkit-details-marker {
+  display: none;
+}
+.message-selection > .selection-content {
+  display: none;
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  right: 0;
+  width: min(360px, 65vw);
+  max-height: 200px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--border, #ddd);
+  border-radius: 10px;
+  background: var(--surface, #fff);
+  color: var(--text, #222);
+  box-shadow: 0 4px 18px #0002;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.message-selection:hover > .selection-content,
+.message-selection:focus-within > .selection-content,
+.message-selection[open] > .selection-content {
+  display: block;
+}
