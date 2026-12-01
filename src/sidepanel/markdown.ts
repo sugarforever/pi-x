@@ -1,4 +1,4 @@
-import MarkdownIt from 'markdown-it';
+import MarkdownIt, { type StateInline } from 'markdown-it';
 import katex from 'katex';
 const markdown = new MarkdownIt({ html: false, linkify: true, breaks: true });
 markdown.validateLink = (url) => /^https?:\/\//i.test(url) && URL.canParse(url);
@@ -37,13 +37,13 @@ function delimiter(source: string, close: string, start: number) {
   }
   return -1;
 }
-markdown.inline.ruler.before('escape', 'math_inline', (state, silent) => {
+function inlineMath(state: StateInline, silent: boolean, allowDollars: boolean) {
   const start = state.pos;
   const open = state.src.startsWith('\\(', start)
     ? '\\('
     : state.src.startsWith('\\[', start)
       ? '\\['
-      : state.src[start] === '$' && state.src[start + 1] !== '$'
+      : allowDollars && state.src[start] === '$' && state.src[start + 1] !== '$'
         ? '$'
         : undefined;
   if (!open || (open === '$' && /\s/.test(state.src[start + 1] || ' '))) return false;
@@ -62,9 +62,23 @@ markdown.inline.ruler.before('escape', 'math_inline', (state, silent) => {
   }
   state.pos = end + close.length;
   return true;
-});
-markdown.renderer.rules.math_inline = (tokens, index) =>
+}
+markdown.inline.ruler.before('escape', 'math_inline', (state, silent) =>
+  inlineMath(state, silent, true),
+);
+const renderInlineMath: NonNullable<typeof markdown.renderer.rules.math_inline> = (tokens, index) =>
   `<span class="math-inline">${math(tokens[index].content, !!tokens[index].meta?.display)}</span>`;
+markdown.renderer.rules.math_inline = renderInlineMath;
+
+const selectionPreview = new MarkdownIt('zero');
+selectionPreview.inline.ruler.before('escape', 'math_inline', (state, silent) =>
+  inlineMath(state, silent, false),
+);
+selectionPreview.renderer.rules.math_inline = renderInlineMath;
+
+export function renderSelection(host: HTMLElement, source: string) {
+  host.innerHTML = selectionPreview.renderInline(source);
+}
 markdown.block.ruler.before('fence', 'math_block', (state, start, end, silent) => {
   const first = state.src.slice(state.bMarks[start] + state.tShift[start], state.eMarks[start]);
   const open = first.startsWith('$$') ? '$$' : first.startsWith('\\[') ? '\\[' : undefined;

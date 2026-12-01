@@ -598,6 +598,7 @@ it('discusses page snapshots across durable follow-ups without writing policies 
   const options = {
     mode: 'chat' as const,
     pageContext: {
+      selection: 'Solution 2 (Formula) and Solution 3 (Radius)',
       id: 'snapshot-one',
       tabId: 9,
       capturedAt: 1,
@@ -642,6 +643,12 @@ it('discusses page snapshots across durable follow-ups without writing policies 
     expect(policy).toMatch(/hint/i);
     const firstUser = requests[0].messages.find((m: any) => m.role === 'user').content;
     expect(firstUser).toContain('snapshot-one');
+    expect(firstUser).toContain('Current page selection');
+    expect(firstUser).toContain('Solution 2 (Formula) and Solution 3 (Radius)');
+    expect(firstUser.indexOf('Current page selection')).toBeLessThan(
+      firstUser.indexOf('Background page snapshot'),
+    );
+    expect(firstUser).toContain('not a request for advice');
     expect(firstUser).toContain('Published solution: 42');
     expect(firstUser).not.toContain('Write an original tweet');
     const history = JSON.stringify(requests[1].messages);

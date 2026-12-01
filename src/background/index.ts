@@ -1,3 +1,4 @@
+import { readPageSelection } from './page-selection';
 import { ArtifactStore } from './artifacts';
 import { diagramArtifact, toDiagram } from '../artifacts/diagram-adapter';
 import { DiagramStore } from './diagrams';
@@ -454,6 +455,19 @@ async function handle(message: any, sender: chrome.runtime.MessageSender): Promi
       state.pageChanged =
         !!chat.context && (tab?.id !== chat.context.tabId || tab?.url !== chat.context.url);
       state.activePageTitle = tab?.title;
+      if (chat.context && !state.pageChanged && tab?.id !== undefined) {
+        try {
+          const result = await chrome.scripting.executeScript({
+            target: { tabId: tab.id },
+            func: readPageSelection,
+          });
+          const selection = result[0]?.result;
+          if (selection?.url === chat.context.url && typeof selection.text === 'string')
+            state.pageSelection = selection;
+        } catch {
+          /* Protected or navigated pages have no live selection. */
+        }
+      }
       return { tabId: chat.context?.tabId ?? -1, state };
     }
     if (preview) return null;
@@ -590,13 +604,20 @@ async function handle(message: any, sender: chrome.runtime.MessageSender): Promi
           throw new Error('Choose a model in Settings first.');
         if ((await allJobs()).filter((j) => j.status === 'running').length >= 3)
           throw new Error('Three requests are already running. Stop one first.');
+        if (
+          command.selection !== undefined &&
+          (typeof command.selection !== 'string' || command.selection.length > 8000)
+        )
+          throw new Error('Invalid page selection.');
         const job: Job = {
           id: crypto.randomUUID(),
           sessionId: chat.id,
           composerId: chat.id,
           mode: 'chat',
           tabId: chat.context?.tabId ?? -1,
-          pageContext: chat.context,
+          pageContext: chat.context
+            ? { ...chat.context, selection: command.selection?.trim() || undefined }
+            : undefined,
           modelId: chat.modelId || settings.defaultModelId || 'default',
           brief: command.instruction.trim(),
           allowScreenshot: command.allowScreenshot === true,
