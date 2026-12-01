@@ -463,7 +463,7 @@ async function handle(message: any, sender: chrome.runtime.MessageSender): Promi
           });
           const selection = result[0]?.result;
           if (selection?.url === chat.context.url && typeof selection.text === 'string')
-            state.pageSelection = selection;
+            state.pageSelection = { ...selection, documentId: result[0].documentId };
         } catch {
           /* Protected or navigated pages have no live selection. */
         }
@@ -616,7 +616,7 @@ async function handle(message: any, sender: chrome.runtime.MessageSender): Promi
           mode: 'chat',
           tabId: chat.context?.tabId ?? -1,
           pageContext: chat.context
-            ? { ...chat.context, selection: command.selection?.trim() || undefined }
+            ? { ...chat.context, messageSelection: command.selection?.trim() || undefined }
             : undefined,
           modelId: chat.modelId || settings.defaultModelId || 'default',
           brief: command.instruction.trim(),

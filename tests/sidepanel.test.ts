@@ -655,6 +655,7 @@ it('previews a live selection, sends it once, and supports removal', async () =>
       text: '<script>quoted passage</script>',
       revision: 1,
       url: 'https://example.org',
+      documentId: 'original',
     },
   });
   expect(document.getElementById('selection-attachment')!.hidden).toBe(false);
@@ -677,6 +678,14 @@ it('previews a live selection, sends it once, and supports removal', async () =>
   expect(document.getElementById('selection-attachment')!.hidden).toBe(false);
   document.getElementById('remove-selection')!.click();
   expect(document.getElementById('selection-attachment')!.hidden).toBe(true);
+  state.pageSelection = {
+    ...state.pageSelection!,
+    documentId: 'reload',
+    text: 'New document selection',
+  };
+  await vi.advanceTimersByTimeAsync(600);
+  expect(document.getElementById('selection-attachment')!.hidden).toBe(false);
+  expect(document.getElementById('selection-preview')!.textContent).toBe('New document selection');
 });
 
 it('collapses sent selections behind an accessible disclosure', async () => {
@@ -696,7 +705,24 @@ it('collapses sent selections behind an accessible disclosure', async () => {
           text: '',
           truncated: false,
           limitations: [],
-          selection: 'Solution 2\nSolution 3',
+          selection: 'Text selected when the page snapshot was captured',
+          messageSelection: 'Solution 2\nSolution 3',
+        },
+      },
+      {
+        id: 'legacy',
+        role: 'user',
+        text: 'An earlier message',
+        context: {
+          id: 'p',
+          tabId: 7,
+          capturedAt: 1,
+          title: 'Problem',
+          url: 'https://example.org',
+          text: '',
+          truncated: false,
+          limitations: [],
+          selection: 'Text selected when the page snapshot was captured',
         },
       },
     ],
@@ -705,6 +731,7 @@ it('collapses sent selections behind an accessible disclosure', async () => {
     '.turn.user details.message-selection',
   )!;
   expect(disclosure).not.toBeNull();
+  expect(document.querySelectorAll('.turn.user details.message-selection')).toHaveLength(1);
   expect(disclosure.open).toBe(false);
   expect(disclosure.querySelector('summary')!.textContent).toBe('1 selection');
   expect(disclosure.querySelector('.selection-content')!.textContent).toBe(
@@ -728,7 +755,7 @@ it('renders inline and display math in pending and sent selections', async () =>
     String.raw`\[\frac{a}{p}\]`;
   await setup({
     mode: 'chat',
-    pageSelection: { text: selection, revision: 1, url: 'https://example.org' },
+    pageSelection: { text: selection, revision: 1, url: 'https://example.org', documentId: 'math' },
     turns: [
       {
         id: 'u',
@@ -743,7 +770,7 @@ it('renders inline and display math in pending and sent selections', async () =>
           text: '',
           truncated: false,
           limitations: [],
-          selection,
+          messageSelection: selection,
         },
       },
     ],

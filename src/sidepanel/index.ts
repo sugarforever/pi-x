@@ -228,7 +228,7 @@ function renderTurn(turn: PanelTurn, state: PanelState, historical = false) {
   text.className = 'turn-text';
   if (turn.role === 'agent') renderMarkdown(text, turn.text);
   else text.textContent = turn.text;
-  if (turn.role === 'user' && turn.context?.selection) {
+  if (turn.role === 'user' && turn.context?.messageSelection) {
     const disclosure = document.createElement('details');
     disclosure.className = 'message-selection';
     const chip = document.createElement('summary');
@@ -236,7 +236,7 @@ function renderTurn(turn: PanelTurn, state: PanelState, historical = false) {
     chip.setAttribute('aria-label', 'View selected passage');
     const quote = document.createElement('div');
     quote.className = 'selection-content';
-    renderSelection(quote, turn.context.selection);
+    renderSelection(quote, turn.context.messageSelection);
     disclosure.onmouseenter = () => {
       disclosure.open = true;
     };
@@ -609,7 +609,8 @@ function render() {
 }
 const dismissedSelections = new Map<string, string>();
 function selectionKey(state: PanelState) {
-  return JSON.stringify([state.pageSelection?.url, state.pageSelection?.revision]);
+  const selection = state.pageSelection;
+  return JSON.stringify([selection?.documentId, selection?.url, selection?.revision]);
 }
 function pendingSelection(state: PanelState) {
   return state.mode === 'chat' &&

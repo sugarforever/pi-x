@@ -1049,7 +1049,9 @@ try {
   assert.equal(await preview.locator('math annotation').textContent(), selectedEquation);
   assert.equal(await preview.evaluate((node) => node.firstChild.textContent), 'Let ');
   assert.equal(await preview.evaluate((node) => node.lastChild.textContent), '. Then continue.');
-  await pagePanel.getByRole('textbox', { name: 'Message the agent' }).fill('Give me only a hint');
+  await pagePanel
+    .getByRole('textbox', { name: 'Message the agent' })
+    .fill('Give me only a hint about the equation in the selected passage');
   await pagePanel.locator('#send').click();
   await pagePanel
     .getByText('Hint: look for symmetry before calculating.', { exact: true })
@@ -1059,6 +1061,12 @@ try {
     await pagePanel.locator('.turn.user .message-selection math annotation').textContent(),
     selectedEquation,
   );
+  await pagePanel.setViewportSize({ width: 320, height: 900 });
+  const sentSelection = pagePanel.locator('.turn.user .message-selection');
+  await sentSelection.locator('summary').click();
+  const sentPreview = await sentSelection.locator('.selection-content').boundingBox();
+  assert(sentPreview && sentPreview.x >= 0 && sentPreview.x + sentPreview.width <= 320);
+  await pagePanel.setViewportSize({ width: 400, height: 900 });
   const firstChatRequest = requests.at(-1);
   const expectedSelection = String.raw`Let \(${selectedEquation}\). Then continue.`;
   assert(

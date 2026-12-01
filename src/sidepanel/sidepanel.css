@@ -1627,11 +1627,11 @@ select.model-chip {
 
 .message-selection {
   position: relative;
-  width: fit-content;
   margin-bottom: 8px;
   font-size: 12px;
 }
 .message-selection summary {
+  width: fit-content;
   cursor: pointer;
   padding: 4px 10px;
   border: 1px solid var(--border, #ddd);

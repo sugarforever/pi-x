@@ -29,8 +29,12 @@ it('tracks new selections, clearing, and reselecting the same text', () => {
 it('captures each selected equation as TeX, including a selection ending inside rendered math', () => {
   document.body.innerHTML =
     '<p>Lemma. Let\n  ' +
+    '<span style="display:none">hidden answer</span>' +
     katex.renderToString('a') +
     ' and ' +
+    '<span hidden>' +
+    katex.renderToString('hidden') +
+    '</span>' +
     katex.renderToString('b') +
     ' satisfy ' +
     katex.renderToString(String.raw`a \equiv b \pmod p`) +
@@ -39,7 +43,7 @@ it('captures each selected equation as TeX, including a selection ending inside 
   const paragraph = document.querySelector('p')!;
   const range = document.createRange();
   range.setStart(paragraph.firstChild!, 'Lemma. '.length);
-  const lastMath = paragraph.querySelector('.katex:last-of-type .katex-html')!;
+  const lastMath = paragraph.querySelector(':scope > .katex:last-of-type .katex-html')!;
   range.setEnd(lastMath.querySelector('.mord')!.firstChild!, 1);
   const selection = window.getSelection()!;
   selection.removeAllRanges();

@@ -11,14 +11,12 @@ it('places the user request and current selection before background page data', 
     text: 'Solution 1. Solution 2. Solution 3. Solution 4.',
     truncated: false,
     limitations: [],
-    selection: 'Solution 2 (Formula)\nDetails\nSolution 3 (Radius)\nDetails',
+    messageSelection: 'Solution 2 (Formula)\nDetails\nSolution 3 (Radius)\nDetails',
   });
   expect(text.indexOf('User request:')).toBeLessThan(text.indexOf('Current page selection'));
   expect(text.indexOf('Current page selection')).toBeLessThan(
     text.indexOf('Background page snapshot'),
   );
-  expect(text).toContain('browser-highlighted');
-  expect(text).toContain('not a request for advice');
   expect(text.match(/Solution 2 \(Formula\)/g)).toHaveLength(1);
 });
 

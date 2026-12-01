@@ -19,7 +19,7 @@ export interface PanelState {
   composerId: string;
   mode?: 'quote' | 'compose' | 'reply' | 'chat';
   pageContext?: PageContext;
-  pageSelection?: { text: string; revision: number; url: string };
+  pageSelection?: { text: string; revision: number; url: string; documentId: string };
   pageChanged?: boolean;
   activePageTitle?: string;
   modelId?: string;

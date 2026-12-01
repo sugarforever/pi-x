@@ -2,6 +2,7 @@
 export function readPageSelection() {
   const host = window as Window & {
     __piPageSelection?: { text: string; revision: number; url: string };
+    __piPageSelectionUpdate?: () => void;
   };
   if (!host.__piPageSelection) {
     host.__piPageSelection = { text: '', revision: 0, url: location.href };
@@ -24,40 +25,51 @@ export function readPageSelection() {
       const ancestor = range.commonAncestorContainer;
       if (!(ancestor instanceof Element) || !ancestor.querySelector(texAnnotation))
         return selection.toString();
-      const contents = range.cloneContents();
-      const annotations = contents.querySelectorAll(texAnnotation);
-      if (!annotations.length) return selection.toString();
-      const walker = document.createTreeWalker(contents, NodeFilter.SHOW_TEXT);
-      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-        if (!node.parentElement?.closest(`${mathWrapper}, math, pre`)) {
-          node.nodeValue = node.nodeValue!.replace(/[\t\n\f\r ]+/g, ' ');
-        }
-      }
-      for (const annotation of annotations) {
+      const formulas = new Map<Element, string>();
+      for (const annotation of ancestor.querySelectorAll(texAnnotation)) {
         const math = annotation.closest('math');
         const formula = annotation.closest(mathWrapper) ?? math;
-        if (!formula || !contents.contains(formula)) continue;
         const tex = annotation.textContent?.trim();
-        if (!tex) continue;
+        if (!formula || !tex || !range.intersectsNode(formula)) continue;
         const display =
           math?.getAttribute('display') === 'block' ||
           formula.getAttribute('display') === 'true' ||
           !!formula.closest('.katex-display');
-        formula.replaceWith(display ? `\\[${tex}\\]` : `\\(${tex}\\)`);
+        formulas.set(formula, display ? `\\[${tex}\\]` : `\\(${tex}\\)`);
       }
-      contents
-        .querySelectorAll('script, style, [hidden], [aria-hidden="true"]')
-        .forEach((node) => node.remove());
-      contents
-        .querySelectorAll(
-          'address, article, blockquote, div, h1, h2, h3, h4, h5, h6, li, p, pre, section, tr',
+      if (!formulas.size) return selection.toString();
+      const blocks =
+        'address, article, blockquote, div, h1, h2, h3, h4, h5, h6, li, p, pre, section, tr';
+      const readNode = (node: Node, preserveWhitespace: boolean): string => {
+        if (!range.intersectsNode(node)) return '';
+        if (node instanceof Text) {
+          const start = node === range.startContainer ? range.startOffset : 0;
+          const end = node === range.endContainer ? range.endOffset : node.length;
+          const text = node.data.slice(start, end);
+          return preserveWhitespace ? text : text.replace(/[\t\n\f\r ]+/g, ' ');
+        }
+        if (
+          !(node instanceof Element) ||
+          node.matches('script, style, [hidden], [aria-hidden="true"]')
         )
-        .forEach((node) => {
-          node.before('\n');
-          node.after('\n');
-        });
-      contents.querySelectorAll('br').forEach((node) => node.replaceWith('\n'));
-      return contents.textContent?.replace(/\n(?: *\n)+/g, '\n') || '';
+          return '';
+        const style = getComputedStyle(node);
+        if (
+          style.display === 'none' ||
+          style.visibility === 'hidden' ||
+          style.visibility === 'collapse'
+        )
+          return '';
+        const formula = formulas.get(node);
+        if (formula) return formula;
+        if (node.matches('br')) return '\n';
+        const keepWhitespace = preserveWhitespace || node.matches('pre');
+        const text = Array.from(node.childNodes, (child) => readNode(child, keepWhitespace)).join(
+          '',
+        );
+        return node.matches(blocks) ? `\n${text}\n` : text;
+      };
+      return readNode(ancestor, !!ancestor.closest('pre')).replace(/\n(?: *\n)+/g, '\n');
     };
     const update = () => {
       const selection = window.getSelection();
@@ -76,7 +88,9 @@ export function readPageSelection() {
       }
     };
     document.addEventListener('selectionchange', update);
+    host.__piPageSelectionUpdate = update;
     update();
   }
+  if (host.__piPageSelection.url !== location.href) host.__piPageSelectionUpdate?.();
   return { ...host.__piPageSelection };
 }
